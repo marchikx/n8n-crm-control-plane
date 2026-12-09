@@ -32,7 +32,7 @@ const UPDATE_ACTIONS = new Set<InboundAction['type']>([
 
 /**
  * May the caller resend the identical signed request?
- * - 429: the CRM refused before doing anything.
+ * - 429 (or Salesforce's 403 REQUEST_LIMIT_EXCEEDED): the CRM refused before doing anything.
  * - 5xx or no answer: the change may or may not have landed. Updates set absolute values, so
  *   applying one twice is harmless; a create could make a duplicate, so it stays refused.
  * - Other 4xx and invalid actions fail the same way every time.
@@ -40,7 +40,7 @@ const UPDATE_ACTIONS = new Set<InboundAction['type']>([
 function safeToRetry(type: InboundAction['type'], err: unknown): boolean {
   if (err instanceof InvalidActionError) return false;
   if (err instanceof CrmHttpError) {
-    if (err.status === 429) return true;
+    if (err.rateLimited) return true;
     return err.status >= 500 && UPDATE_ACTIONS.has(type);
   }
   return UPDATE_ACTIONS.has(type);

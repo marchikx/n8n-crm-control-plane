@@ -3,10 +3,15 @@ export class CrmHttpError extends Error {
   constructor(
     operation: string,
     public readonly status: number,
-    body: string,
+    public readonly body: string,
   ) {
     super(`${operation} failed (${status}): ${body}`);
     this.name = 'CrmHttpError';
+  }
+
+  /** Refused for rate limiting, so nothing was applied. Salesforce says so with 403 REQUEST_LIMIT_EXCEEDED. */
+  get rateLimited(): boolean {
+    return this.status === 429 || (this.status === 403 && this.body.includes('REQUEST_LIMIT_EXCEEDED'));
   }
 }
 
