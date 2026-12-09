@@ -1,3 +1,4 @@
+import { CrmHttpError } from '../errors.js';
 import type { NormalizedCrmResult } from '../contracts.js';
 import type { FetchFn } from './hubspot.js';
 
@@ -69,7 +70,7 @@ export class SalesforceAdapter {
 
     if (!response.ok) {
       const body = await response.text();
-      throw new Error(`Salesforce createContact failed (${response.status}): ${body}`);
+      throw new CrmHttpError('Salesforce createContact', response.status, body);
     }
 
     const data = (await response.json()) as { id?: string; success?: boolean };
@@ -110,7 +111,7 @@ export class SalesforceAdapter {
 
     if (!response.ok) {
       const body = await response.text();
-      throw new Error(`Salesforce updateDeal failed (${response.status}): ${body}`);
+      throw new CrmHttpError('Salesforce updateDeal', response.status, body);
     }
 
     return {

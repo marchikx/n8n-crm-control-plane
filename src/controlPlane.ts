@@ -4,6 +4,7 @@ import { HubSpotAdapter, type HubSpotAdapterConfig } from './adapters/hubspot.js
 import { PipedriveAdapter, type PipedriveAdapterConfig } from './adapters/pipedrive.js';
 import { SalesforceAdapter, type SalesforceAdapterConfig } from './adapters/salesforce.js';
 import { InMemoryNonceStore, type NonceStore } from './nonceStore.js';
+import { CrmHttpError, InvalidActionError } from './errors.js';
 
 export interface ControlPlaneConfig {
   secret: string;
@@ -21,7 +22,29 @@ const FUTURE_SKEW_MS = 60 * 1000;
 
 export type HandleInboundResult =
   | { success: true; result: NormalizedCrmResult }
-  | { success: false; error: string };
+  | { success: false; error: string; retryable?: true };
+
+const UPDATE_ACTIONS = new Set<InboundAction['type']>([
+  'hubspot.updateDeal',
+  'pipedrive.updateDeal',
+  'salesforce.updateDeal',
+]);
+
+/**
+ * May the caller resend the identical signed request?
+ * - 429: the CRM refused before doing anything.
+ * - 5xx or no answer: the change may or may not have landed. Updates set absolute values, so
+ *   applying one twice is harmless; a create could make a duplicate, so it stays refused.
+ * - Other 4xx and invalid actions fail the same way every time.
+ */
+function safeToRetry(type: InboundAction['type'], err: unknown): boolean {
+  if (err instanceof InvalidActionError) return false;
+  if (err instanceof CrmHttpError) {
+    if (err.status === 429) return true;
+    return err.status >= 500 && UPDATE_ACTIONS.has(type);
+  }
+  return UPDATE_ACTIONS.has(type);
+}
 
 function appendAudit(
   log: AuditLogEntry[] | undefined,
@@ -113,13 +136,18 @@ export class ControlPlane {
       return { success: true, result };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
+      // Release the nonce only when the identical retry is safe, so n8n's Retry On Fail can deliver it.
+      const retryable = safeToRetry(action.type, err) && this.nonceStore.forget !== undefined;
+      if (retryable) {
+        await this.nonceStore.forget?.(action.nonce);
+      }
       appendAudit(this.auditLog, {
         at: new Date().toISOString(),
         actionType: action.type,
         success: false,
         error: message,
       });
-      return { success: false, error: message };
+      return retryable ? { success: false, error: message, retryable: true } : { success: false, error: message };
     }
   }
 
@@ -129,11 +157,11 @@ export class ControlPlane {
     switch (type) {
       case 'hubspot.createContact': {
         if (!this.hubspot) {
-          throw new Error('HubSpot adapter is not configured');
+          throw new InvalidActionError('HubSpot adapter is not configured');
         }
         const email = readString(payload, 'email');
         if (!email) {
-          throw new Error('payload.email is required');
+          throw new InvalidActionError('payload.email is required');
         }
         return this.hubspot.createContact({
           email,
@@ -145,11 +173,11 @@ export class ControlPlane {
       }
       case 'hubspot.updateDeal': {
         if (!this.hubspot) {
-          throw new Error('HubSpot adapter is not configured');
+          throw new InvalidActionError('HubSpot adapter is not configured');
         }
         const dealId = readString(payload, 'dealId');
         if (!dealId) {
-          throw new Error('payload.dealId is required');
+          throw new InvalidActionError('payload.dealId is required');
         }
         return this.hubspot.updateDeal({
           dealId,
@@ -160,11 +188,11 @@ export class ControlPlane {
       }
       case 'pipedrive.createContact': {
         if (!this.pipedrive) {
-          throw new Error('Pipedrive adapter is not configured');
+          throw new InvalidActionError('Pipedrive adapter is not configured');
         }
         const email = readString(payload, 'email');
         if (!email) {
-          throw new Error('payload.email is required');
+          throw new InvalidActionError('payload.email is required');
         }
         return this.pipedrive.createContact({
           email,
@@ -176,11 +204,11 @@ export class ControlPlane {
       }
       case 'pipedrive.updateDeal': {
         if (!this.pipedrive) {
-          throw new Error('Pipedrive adapter is not configured');
+          throw new InvalidActionError('Pipedrive adapter is not configured');
         }
         const dealId = payload.dealId;
         if (dealId === undefined || dealId === null) {
-          throw new Error('payload.dealId is required');
+          throw new InvalidActionError('payload.dealId is required');
         }
         const stageId = readNumber(payload, 'stageId');
         return this.pipedrive.updateDeal({
@@ -192,11 +220,11 @@ export class ControlPlane {
       }
       case 'salesforce.createContact': {
         if (!this.salesforce) {
-          throw new Error('Salesforce adapter is not configured');
+          throw new InvalidActionError('Salesforce adapter is not configured');
         }
         const email = readString(payload, 'email');
         if (!email) {
-          throw new Error('payload.email is required');
+          throw new InvalidActionError('payload.email is required');
         }
         return this.salesforce.createContact({
           email,
@@ -208,11 +236,11 @@ export class ControlPlane {
       }
       case 'salesforce.updateDeal': {
         if (!this.salesforce) {
-          throw new Error('Salesforce adapter is not configured');
+          throw new InvalidActionError('Salesforce adapter is not configured');
         }
         const opportunityId = readString(payload, 'opportunityId');
         if (!opportunityId) {
-          throw new Error('payload.opportunityId is required');
+          throw new InvalidActionError('payload.opportunityId is required');
         }
         return this.salesforce.updateDeal({
           opportunityId,
@@ -223,7 +251,7 @@ export class ControlPlane {
       }
       default: {
         const exhaustive: never = type;
-        throw new Error(`unsupported action: ${exhaustive as string}`);
+        throw new InvalidActionError(`unsupported action: ${exhaustive as string}`);
       }
     }
   }

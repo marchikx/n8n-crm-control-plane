@@ -5,6 +5,11 @@
 export interface NonceStore {
   /** Returns false if the nonce was already seen inside its window. */
   checkAndRemember(nonce: string, now: number): boolean | Promise<boolean>;
+  /**
+   * Optional. Drops a nonce after a failure that is safe to retry, so the identical signed request
+   * can go through. Stores without it keep the old behaviour: every nonce is used once.
+   */
+  forget?(nonce: string): void | Promise<void>;
 }
 
 export class InMemoryNonceStore implements NonceStore {
@@ -27,6 +32,10 @@ export class InMemoryNonceStore implements NonceStore {
     }
     this.seen.set(nonce, now + this.ttlMs);
     return true;
+  }
+
+  forget(nonce: string): void {
+    this.seen.delete(nonce);
   }
 
   get size(): number {

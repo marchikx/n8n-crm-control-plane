@@ -1,3 +1,4 @@
+import { CrmHttpError } from '../errors.js';
 import type { NormalizedCrmResult } from '../contracts.js';
 
 export type FetchFn = (
@@ -70,7 +71,7 @@ export class HubSpotAdapter {
 
     if (!response.ok) {
       const body = await response.text();
-      throw new Error(`HubSpot createContact failed (${response.status}): ${body}`);
+      throw new CrmHttpError('HubSpot createContact', response.status, body);
     }
 
     const data = (await response.json()) as { id?: string };
@@ -111,7 +112,7 @@ export class HubSpotAdapter {
 
     if (!response.ok) {
       const body = await response.text();
-      throw new Error(`HubSpot updateDeal failed (${response.status}): ${body}`);
+      throw new CrmHttpError('HubSpot updateDeal', response.status, body);
     }
 
     const data = (await response.json()) as { id?: string };

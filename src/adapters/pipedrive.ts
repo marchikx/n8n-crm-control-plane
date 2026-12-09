@@ -1,3 +1,4 @@
+import { CrmHttpError } from '../errors.js';
 import type { NormalizedCrmResult } from '../contracts.js';
 import type { FetchFn } from './hubspot.js';
 
@@ -67,7 +68,7 @@ export class PipedriveAdapter {
 
     if (!response.ok) {
       const body = await response.text();
-      throw new Error(`Pipedrive createContact failed (${response.status}): ${body}`);
+      throw new CrmHttpError('Pipedrive createContact', response.status, body);
     }
 
     const data = (await response.json()) as { data?: { id?: number } };
@@ -106,7 +107,7 @@ export class PipedriveAdapter {
 
     if (!response.ok) {
       const text = await response.text();
-      throw new Error(`Pipedrive updateDeal failed (${response.status}): ${text}`);
+      throw new CrmHttpError('Pipedrive updateDeal', response.status, text);
     }
 
     const data = (await response.json()) as { data?: { id?: number } };

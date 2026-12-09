@@ -39,6 +39,7 @@ export {
 } from './adapters/salesforce.js';
 
 export { InMemoryNonceStore, type NonceStore } from './nonceStore.js';
+export { CrmHttpError, InvalidActionError } from './errors.js';
 
 export {
   ControlPlane,
