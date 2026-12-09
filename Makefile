@@ -1,4 +1,2 @@
-﻿verify:
-	npm ci
+verify:
 	npm run verify
-

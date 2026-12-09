@@ -118,7 +118,3 @@ Each note covers one failure on the action path: how to reproduce it, the test, 
 ## License
 
 MIT — see [LICENSE](LICENSE).
-
-## Hire note
-
-If you are hiring for n8n integrations, CRM webhooks, or TypeScript control planes and want libraries that ship with tests and CI, reach out via the GitHub profile linked from this repository.
