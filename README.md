@@ -8,8 +8,8 @@ TypeScript library that verifies HMAC-signed inbound actions from n8n (or any we
 
 - **Signed webhooks** — HMAC-SHA256 over `{ type, payload, timestamp, nonce }`
 - **Validated actions** — typed allowlist of CRM operations, no extra schema dependencies
-- **Adapter layer** — HubSpot, Pipedrive, and Salesforce REST stubs with injectable `fetch`
-- **Audit hooks** — append success/failure entries for debugging and compliance drafts
+- **Adapter layer** — HubSpot, Pipedrive, and Salesforce REST calls (create contact, update deal) with injectable `fetch`; failures carry the HTTP status
+- **Audit hooks** — one success/failure entry per action
 
 ## Demo
 
