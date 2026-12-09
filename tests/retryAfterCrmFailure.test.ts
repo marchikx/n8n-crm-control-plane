@@ -70,6 +70,20 @@ describe('retry of the same signed action after a CRM failure', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('treats Salesforce REQUEST_LIMIT_EXCEEDED (sent as 403) like a 429', async () => {
+    const limit = new Response('[{"message":"TotalRequests Limit exceeded.","errorCode":"REQUEST_LIMIT_EXCEEDED"}]', { status: 403 });
+    const fetchMock = vi.fn().mockResolvedValueOnce(limit).mockResolvedValueOnce(ok({ id: '003XX', success: true }, 201));
+    const plane = new ControlPlane({
+      secret: SECRET,
+      salesforce: { instanceUrl: 'https://example.my.salesforce.com', accessToken: 't', fetch: fetchMock },
+    });
+
+    const { first, second } = await sendTwice(plane, signed('salesforce.createContact', { email: 'c@example.com' }, 'n-sf-limit'));
+
+    expect(first).toMatchObject({ success: false, retryable: true });
+    expect(second.success).toBe(true);
+  });
+
   it('keeps the nonce burned on a 4xx the CRM will repeat (bad request)', async () => {
     const fetchMock = vi.fn().mockResolvedValue(fail(400));
     const plane = new ControlPlane({ secret: SECRET, hubspot: { accessToken: 't', fetch: fetchMock } });
