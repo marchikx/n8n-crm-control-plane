@@ -1,4 +1,4 @@
-﻿name: CI
+name: CI
 on:
   push:
     branches: [main]
@@ -14,3 +14,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run verify
+      - name: Package entry point resolves
+        run: node --input-type=module -e "const m = await import('n8n-crm-control-plane'); if (!Object.keys(m).length) process.exit(1)"
