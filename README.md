@@ -11,7 +11,7 @@ TypeScript library that verifies HMAC-signed inbound actions from n8n (or any we
 - **Adapter layer** — HubSpot, Pipedrive, and Salesforce REST calls (create contact, update deal) with injectable `fetch`; failures carry the HTTP status
 - **Audit hooks** — one success/failure entry per action
 
-## Demo
+## Usage
 
 ```ts
 import { signAction, ControlPlane } from 'n8n-crm-control-plane';
@@ -93,7 +93,7 @@ flowchart LR
 | Nonce memory for the same window | A captured signed request cannot be replayed inside the window either; a nonce is only burned after the signature verifies | Default store is per-process and capped at 10 000 entries (fails closed when full); multiple replicas need a shared `NonceStore` |
 | Nonce released after a safe-to-retry failure | n8n's Retry On Fail resends the same signed request; a 429, or a 5xx on an update, must not turn that into `replayed nonce` | Creates that got a 5xx or no answer stay refused: the caller checks the CRM and re-signs |
 | Injectable `fetch` | Tests without network | Production still needs rate limits |
-| In-memory audit log | Simple hook for demos | Persist externally for production |
+| In-memory audit log | Simple hook, no setup | Persist externally for production |
 
 ## Security notes
 
