@@ -16,13 +16,23 @@ function recorder(responses: Response[]) {
   return { calls, fetch };
 }
 
-describe('HubSpot: a repeat email updates the existing contact', () => {
-  it('on 409 it patches the contact found by email instead of failing', async () => {
+describe('HubSpot: a contact that already exists', () => {
+  it('by default a 409 fails, so a create never overwrites someone else's fields', async () => {
+    const { calls, fetch } = recorder([
+      new Response(JSON.stringify({ status: 'error', category: 'CONFLICT' }), { status: 409 }),
+    ]);
+    const adapter = new HubSpotAdapter({ accessToken: 'pat', fetch });
+
+    await expect(adapter.createContact({ email: 'a@b.co' })).rejects.toMatchObject({ status: 409 });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('with upsertOnConflict it patches the contact found by email', async () => {
     const { calls, fetch } = recorder([
       new Response(JSON.stringify({ status: 'error', category: 'CONFLICT' }), { status: 409 }),
       new Response(JSON.stringify({ id: 'hs-7' }), { status: 200 }),
     ]);
-    const adapter = new HubSpotAdapter({ accessToken: 'pat', fetch });
+    const adapter = new HubSpotAdapter({ accessToken: 'pat', fetch, upsertOnConflict: true });
 
     const result = await adapter.createContact({ email: 'Jane@Example.com', firstName: 'Jane' });
 

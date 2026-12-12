@@ -67,7 +67,7 @@ flowchart LR
 
 | Action type | Payload | What the adapter sends |
 |-------------|---------|------------------------|
-| `hubspot.createContact` | `email`, `firstName`, `lastName`, `phone`, `company` | `POST /crm/v3/objects/contacts`; on 409 (email exists) `PATCH /crm/v3/objects/contacts/{email}?idProperty=email`, so a repeated run updates instead of failing |
+| `hubspot.createContact` | `email`, `firstName`, `lastName`, `phone`, `company` | `POST /crm/v3/objects/contacts`; a 409 (email exists) fails with status 409, or, with `hubspot: { upsertOnConflict: true }`, becomes `PATCH /crm/v3/objects/contacts/{email}?idProperty=email`. Opt-in, because that overwrites the existing contact's fields |
 | `hubspot.updateDeal` | `dealId`, `stage`, `amount`, `name` | `PATCH /crm/v3/objects/deals/{dealId}` |
 | `pipedrive.createContact` | `email`, `firstName`, `lastName`, `phone`, `orgId` (number) | `POST /persons` with `org_id`; `orgName` is refused, because Pipedrive links a person by organization id |
 | `pipedrive.updateDeal` | `dealId`, `stageId`, `value`, `title` | `PUT /deals/{dealId}` |
@@ -95,7 +95,7 @@ The Pipedrive token travels in the `x-api-token` header, never in the URL, so it
 
 ## Tests
 
-`npm run verify` runs them. Vitest covers valid/invalid HMAC, unknown action types, HubSpot field mapping, the request each CRM receives (HubSpot upsert on 409, Pipedrive token header and `org_id`, Salesforce `AccountId`), replayed nonces, retries after CRM failures, and audit log success/failure.
+`npm run verify` runs them. Vitest covers valid/invalid HMAC, unknown action types, HubSpot field mapping, the request each CRM receives (HubSpot 409 and opt-in upsert, Pipedrive token header and `org_id`, Salesforce `AccountId`), replayed nonces, retries after CRM failures, and audit log success/failure.
 
 ## Failure notes
 

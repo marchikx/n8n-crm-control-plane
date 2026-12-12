@@ -10,6 +10,11 @@ export interface HubSpotAdapterConfig {
   accessToken: string;
   baseUrl?: string;
   fetch?: FetchFn;
+  /**
+   * On 409 (email already exists) update that contact instead of failing. Off by default:
+   * it overwrites the existing contact's fields with whatever the caller sent.
+   */
+  upsertOnConflict?: boolean;
 }
 
 export interface HubSpotContactInput {
@@ -33,8 +38,10 @@ export class HubSpotAdapter {
   private readonly accessToken: string;
   private readonly baseUrl: string;
   private readonly fetchImpl: FetchFn;
+  private readonly upsertOnConflict: boolean;
 
   constructor(config: HubSpotAdapterConfig) {
+    this.upsertOnConflict = config.upsertOnConflict ?? false;
     this.accessToken = config.accessToken;
     this.baseUrl = (config.baseUrl ?? 'https://api.hubapi.com').replace(/\/$/, '');
     this.fetchImpl = config.fetch ?? defaultFetch;
@@ -70,9 +77,9 @@ export class HubSpotAdapter {
       body: JSON.stringify({ properties }),
     });
 
-    // 409 = a contact with this email already exists: update it instead, so a
-    // retried or repeated workflow run upserts rather than failing.
-    if (response.status === 409) {
+    // 409 = a contact with this email already exists. Only when the integrator opted in,
+    // update it, so a retried or repeated workflow run upserts instead of failing.
+    if (response.status === 409 && this.upsertOnConflict) {
       const upsertUrl = `${url}/${encodeURIComponent(input.email)}?idProperty=email`;
       response = await this.fetchImpl(upsertUrl, {
         method: 'PATCH',
