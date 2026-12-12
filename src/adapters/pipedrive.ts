@@ -14,7 +14,8 @@ export interface PipedrivePersonInput {
   firstName?: string;
   lastName?: string;
   phone?: string;
-  orgName?: string;
+  /** Numeric id of an existing Pipedrive organization. */
+  orgId?: number;
 }
 
 export interface PipedriveDealUpdateInput {
@@ -40,7 +41,17 @@ export class PipedriveAdapter {
     this.fetchImpl = config.fetch ?? defaultFetch;
   }
 
+  // Token goes in a header, not the query string, so it stays out of proxy and access logs.
+  private headers(): Record<string, string> {
+    return { 'Content-Type': 'application/json', 'x-api-token': this.apiToken };
+  }
+
   mapPersonFields(input: PipedrivePersonInput): Record<string, unknown> {
+    if ((input as { orgName?: unknown }).orgName !== undefined) {
+      throw new Error(
+        'Pipedrive persons take org_id (a number), not an organization name: pass orgId',
+      );
+    }
     const name = [input.firstName, input.lastName].filter(Boolean).join(' ').trim();
     const body: Record<string, unknown> = {
       email: [{ value: input.email, primary: true }],
@@ -51,18 +62,18 @@ export class PipedriveAdapter {
     if (input.phone) {
       body.phone = [{ value: input.phone, primary: true }];
     }
-    if (input.orgName) {
-      body.org_id = input.orgName;
+    if (input.orgId !== undefined) {
+      body.org_id = input.orgId;
     }
     return body;
   }
 
   async createContact(input: PipedrivePersonInput): Promise<NormalizedCrmResult> {
     const person = this.mapPersonFields(input);
-    const url = `${this.baseUrl}/persons?api_token=${encodeURIComponent(this.apiToken)}`;
+    const url = `${this.baseUrl}/persons`;
     const response = await this.fetchImpl(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: this.headers(),
       body: JSON.stringify(person),
     });
 
@@ -98,10 +109,10 @@ export class PipedriveAdapter {
       body.title = input.title;
     }
 
-    const url = `${this.baseUrl}/deals/${encodeURIComponent(dealId)}?api_token=${encodeURIComponent(this.apiToken)}`;
+    const url = `${this.baseUrl}/deals/${encodeURIComponent(dealId)}`;
     const response = await this.fetchImpl(url, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: this.headers(),
       body: JSON.stringify(body),
     });
 

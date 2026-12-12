@@ -194,12 +194,15 @@ export class ControlPlane {
         if (!email) {
           throw new InvalidActionError('payload.email is required');
         }
+        if (payload.orgName !== undefined) {
+          throw new InvalidActionError('payload.orgName is not supported: pass payload.orgId (number)');
+        }
         return this.pipedrive.createContact({
           email,
           firstName: readString(payload, 'firstName'),
           lastName: readString(payload, 'lastName'),
           phone: readString(payload, 'phone'),
-          orgName: readString(payload, 'orgName'),
+          orgId: readNumber(payload, 'orgId'),
         });
       }
       case 'pipedrive.updateDeal': {
@@ -226,12 +229,15 @@ export class ControlPlane {
         if (!email) {
           throw new InvalidActionError('payload.email is required');
         }
+        if (payload.company !== undefined) {
+          throw new InvalidActionError('payload.company is not supported: pass payload.accountId');
+        }
         return this.salesforce.createContact({
           email,
           firstName: readString(payload, 'firstName'),
           lastName: readString(payload, 'lastName'),
           phone: readString(payload, 'phone'),
-          company: readString(payload, 'company'),
+          accountId: readString(payload, 'accountId'),
         });
       }
       case 'salesforce.updateDeal': {

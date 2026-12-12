@@ -14,7 +14,8 @@ export interface SalesforceContactInput {
   firstName?: string;
   lastName?: string;
   phone?: string;
-  company?: string;
+  /** Id of an existing Account; Contact has no Company field. */
+  accountId?: string;
 }
 
 export interface SalesforceDealUpdateInput {
@@ -40,6 +41,11 @@ export class SalesforceAdapter {
   }
 
   mapContactFields(input: SalesforceContactInput): Record<string, string> {
+    if ((input as { company?: unknown }).company !== undefined) {
+      throw new Error(
+        'Salesforce Contact has no Company field; link it to an Account: pass accountId',
+      );
+    }
     const fields: Record<string, string> = {
       Email: input.email,
       LastName: input.lastName ?? input.email.split('@')[0] ?? 'Contact',
@@ -50,8 +56,8 @@ export class SalesforceAdapter {
     if (input.phone !== undefined) {
       fields.Phone = input.phone;
     }
-    if (input.company !== undefined) {
-      fields.Company = input.company;
+    if (input.accountId !== undefined) {
+      fields.AccountId = input.accountId;
     }
     return fields;
   }

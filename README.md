@@ -65,14 +65,16 @@ flowchart LR
 
 ## Supported actions
 
-| Action type | Adapter method |
-|-------------|----------------|
-| `hubspot.createContact` | Create contact with mapped properties |
-| `hubspot.updateDeal` | Patch deal by `dealId` |
-| `pipedrive.createContact` | Create person |
-| `pipedrive.updateDeal` | Update deal |
-| `salesforce.createContact` | REST create Contact |
-| `salesforce.updateDeal` | REST patch Opportunity |
+| Action type | Payload | What the adapter sends |
+|-------------|---------|------------------------|
+| `hubspot.createContact` | `email`, `firstName`, `lastName`, `phone`, `company` | `POST /crm/v3/objects/contacts`; on 409 (email exists) `PATCH /crm/v3/objects/contacts/{email}?idProperty=email`, so a repeated run updates instead of failing |
+| `hubspot.updateDeal` | `dealId`, `stage`, `amount`, `name` | `PATCH /crm/v3/objects/deals/{dealId}` |
+| `pipedrive.createContact` | `email`, `firstName`, `lastName`, `phone`, `orgId` (number) | `POST /persons` with `org_id`; `orgName` is refused, because Pipedrive links a person by organization id |
+| `pipedrive.updateDeal` | `dealId`, `stageId`, `value`, `title` | `PUT /deals/{dealId}` |
+| `salesforce.createContact` | `email`, `firstName`, `lastName`, `phone`, `accountId` | `POST /sobjects/Contact` with `AccountId`; `company` is refused, because Contact has no Company field |
+| `salesforce.updateDeal` | `opportunityId`, `stageName`, `amount`, `name` | `PATCH /sobjects/Opportunity/{opportunityId}` |
+
+The Pipedrive token travels in the `x-api-token` header, never in the URL, so it does not end up in proxy or access logs. Request shapes are pinned in `tests/crmRequestShapes.test.ts`; they are checked against the vendors' API docs, not yet against live accounts.
 
 ## Decisions and tradeoffs
 
@@ -93,7 +95,7 @@ flowchart LR
 
 ## Tests
 
-`npm run verify` runs them. Vitest covers valid/invalid HMAC, unknown action types, HubSpot field mapping, replayed nonces, retries after CRM failures, and audit log success/failure.
+`npm run verify` runs them. Vitest covers valid/invalid HMAC, unknown action types, HubSpot field mapping, the request each CRM receives (HubSpot upsert on 409, Pipedrive token header and `org_id`, Salesforce `AccountId`), replayed nonces, retries after CRM failures, and audit log success/failure.
 
 ## Failure notes
 

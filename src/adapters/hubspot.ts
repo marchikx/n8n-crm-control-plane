@@ -60,14 +60,26 @@ export class HubSpotAdapter {
   async createContact(input: HubSpotContactInput): Promise<NormalizedCrmResult> {
     const properties = this.mapContactFields(input);
     const url = `${this.baseUrl}/crm/v3/objects/contacts`;
-    const response = await this.fetchImpl(url, {
+    const headers = {
+      Authorization: `Bearer ${this.accessToken}`,
+      'Content-Type': 'application/json',
+    };
+    let response = await this.fetchImpl(url, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${this.accessToken}`,
-        'Content-Type': 'application/json',
-      },
+      headers,
       body: JSON.stringify({ properties }),
     });
+
+    // 409 = a contact with this email already exists: update it instead, so a
+    // retried or repeated workflow run upserts rather than failing.
+    if (response.status === 409) {
+      const upsertUrl = `${url}/${encodeURIComponent(input.email)}?idProperty=email`;
+      response = await this.fetchImpl(upsertUrl, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ properties }),
+      });
+    }
 
     if (!response.ok) {
       const body = await response.text();
