@@ -42,21 +42,11 @@ const result = await plane.handleInboundAction({
 ## Quick start
 
 ```bash
-npm install
-npm run verify
+npm ci
+npm run verify          # typecheck, then tests (`make verify` runs the same)
 ```
 
-Emitted JavaScript:
-
-```bash
-npm run build
-```
-
-Or:
-
-```bash
-make verify
-```
+`npm run build` writes `dist/`; installing from git builds it for you.
 
 ## Architecture
 
@@ -103,11 +93,7 @@ flowchart LR
 
 ## Tests
 
-```bash
-npm test
-```
-
-Vitest covers valid/invalid HMAC, unknown action types, HubSpot field mapping, replayed nonces, retries after CRM failures, and audit log success/failure.
+`npm run verify` runs them. Vitest covers valid/invalid HMAC, unknown action types, HubSpot field mapping, replayed nonces, retries after CRM failures, and audit log success/failure.
 
 ## Failure notes
 
