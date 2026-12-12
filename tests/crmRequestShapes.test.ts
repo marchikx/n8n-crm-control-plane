@@ -17,7 +17,7 @@ function recorder(responses: Response[]) {
 }
 
 describe('HubSpot: a contact that already exists', () => {
-  it('by default a 409 fails, so a create never overwrites someone else's fields', async () => {
+  it("by default a 409 fails, so a create never overwrites existing fields", async () => {
     const { calls, fetch } = recorder([
       new Response(JSON.stringify({ status: 'error', category: 'CONFLICT' }), { status: 409 }),
     ]);
