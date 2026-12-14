@@ -97,6 +97,25 @@ The Pipedrive token travels in the `x-api-token` header, never in the URL, so it
 
 `npm run verify` runs them. Vitest covers valid/invalid HMAC, unknown action types, HubSpot field mapping, the request each CRM receives (HubSpot 409 and opt-in upsert, Pipedrive token header and `org_id`, Salesforce `AccountId`), replayed nonces, retries after CRM failures, and audit log success/failure.
 
+## Run against a real HubSpot account
+
+On 14 December 2026, [`examples/hubspot-live/run.mjs`](examples/hubspot-live/run.mjs) sent signed actions through `ControlPlane` to a free HubSpot account in the EU region. The account used a service key limited to `crm.objects.contacts.read` and `crm.objects.contacts.write`. Every call HubSpot received is recorded in [the log](examples/hubspot-live/evidence/run-2026-12-14T10-11-26-293Z.jsonl), with method, path and status but no headers.
+
+| Step | Calls HubSpot received | Result |
+|---|---|---|
+| 1. Create a contact | `POST` → 201 | success, id `953799139564` |
+| 2. Resend the identical signed request | none | `replayed nonce` |
+| 3. Same email again, upsert off | `POST` → 409 | fails with 409 "Contact already exists"; not marked retryable |
+| 4. Same email again, `upsertOnConflict: true` | `POST` → 409, then `PATCH …?idProperty=email` → 200 | success, same id `953799139564` |
+| 5. Payload changed after signing | none | `invalid signature` |
+| 6. `hubspot.updateDeal` without a deals scope | `PATCH` → 403 | fails with HubSpot's `MISSING_SCOPES` body |
+| 7. Read the contact back | `GET` → 200 | `firstname` is "Second", the value step 4 sent |
+| 8. Remove the test contact | `DELETE` → 204 | moved to HubSpot's recycle bin |
+
+Not covered by this run: a successful deal update (the key has no deals scope), Pipedrive, Salesforce, and HubSpot rate limits (429).
+
+To repeat it: `npm run build`, then `HUBSPOT_TOKEN=… node examples/hubspot-live/run.mjs` from `examples/hubspot-live/`.
+
 ## Failure notes
 
 Each note covers one failure on the action path: how to reproduce it, the test, the fix, and what was left out.
