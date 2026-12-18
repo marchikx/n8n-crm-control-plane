@@ -106,7 +106,7 @@ const plane = new ControlPlane({ secret: process.env.CONTROL_PLANE_SECRET!, maxA
 - **`pg` is not a dependency.** The store takes any object with `query(text, params)`, such as a `pg.Pool`, so the package pulls in no driver. `pg` is a dev dependency used by the tests only.
 - **Expired rows are removed.** Every `checkAndRemember` sweeps `expires_at <= now` at most once per `pruneIntervalMs` (default 60 s); `prune(now)` does it on demand. A failed sweep goes to `onPruneError` and never fails the check, because an expired row cannot block a nonce anyway. Only requests with a valid signature reach the store, so the table holds at most the validly signed requests of one window.
 - **Fail closed.** If Postgres is unreachable, `checkAndRemember` rejects and the action is not executed.
-- **Clocks.** Times come from each replica's `Date.now()`, the same clock the timestamp window uses, so replicas need NTP-synchronised clocks. `ttlMs` must cover the whole window; `nonceTtlMs(maxAgeMs)` gives the right value.
+- **Clocks.** Times come from each replica's `Date.now()`, the same clock the timestamp window uses, so replicas need NTP-synchronised clocks. `ttlMs` must cover the whole window, including the last millisecond `validateAction` still accepts; `nonceTtlMs(maxAgeMs)` gives the right value, and a shorter one reopens replay.
 - **Retries.** `forget` is implemented, so n8n's Retry On Fail after a 429 works even when the retry lands on another replica.
 
 Why not Redis: one atomic Postgres statement already gives the guarantee `SET NX PX` would, and Postgres is the database a CRM integration stack tends to have already, so this adds no second datastore. The `NonceStore` interface is two methods if you prefer to write a Redis one.

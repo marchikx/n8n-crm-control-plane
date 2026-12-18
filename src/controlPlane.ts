@@ -22,10 +22,12 @@ const FUTURE_SKEW_MS = 60 * 1000;
 
 /**
  * How long a nonce must be remembered: the whole window in which its timestamp is still accepted.
+ * `validateAction` accepts a timestamp from `timestamp - skew` up to and including `timestamp + maxAge`,
+ * so a nonce first used at the earliest moment has to outlive the latest one: the extra millisecond.
  * Pass the same `maxAgeMs` you give `ControlPlane` when you build a shared `NonceStore`.
  */
 export function nonceTtlMs(maxAgeMs: number = DEFAULT_MAX_AGE_MS): number {
-  return maxAgeMs + FUTURE_SKEW_MS;
+  return maxAgeMs + FUTURE_SKEW_MS + 1;
 }
 
 export type HandleInboundResult =

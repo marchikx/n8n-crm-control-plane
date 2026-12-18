@@ -1,6 +1,6 @@
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ControlPlane } from '../src/controlPlane.js';
+import { ControlPlane, nonceTtlMs } from '../src/controlPlane.js';
 import { signAction } from '../src/hmacAuth.js';
 import { PostgresNonceStore } from '../src/postgresNonceStore.js';
 
@@ -88,6 +88,16 @@ describe.skipIf(!url)('PostgresNonceStore (real Postgres)', () => {
     expect(removed).toBe(2);
     expect(await count()).toBe(1);
     expect(await storeA.checkAndRemember('live', TTL + 11)).toBe(false);
+  });
+
+  it('still refuses a replay on the last millisecond validateAction accepts the timestamp', async () => {
+    const maxAgeMs = 300_000;
+    const store = new PostgresNonceStore(poolA, nonceTtlMs(maxAgeMs));
+    const timestamp = 1_800_000_000_000;
+
+    expect(await store.checkAndRemember('edge', timestamp - 60_000)).toBe(true); // earliest accepted use
+    expect(await store.checkAndRemember('edge', timestamp + maxAgeMs)).toBe(false); // latest accepted use
+    expect(await store.checkAndRemember('edge', timestamp + maxAgeMs + 1)).toBe(true); // past it, validateAction refuses the age anyway
   });
 
   it('prunes by itself as calls come in, so the table does not grow without bound', async () => {
