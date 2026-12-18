@@ -56,6 +56,10 @@ function safeToRetry(type: InboundAction['type'], err: unknown): boolean {
   return UPDATE_ACTIONS.has(type);
 }
 
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
 function appendAudit(
   log: AuditLogEntry[] | undefined,
   entry: AuditLogEntry,
@@ -123,7 +127,20 @@ export class ControlPlane {
 
     const action = validated.action;
 
-    if (!(await this.nonceStore.checkAndRemember(action.nonce, Date.now()))) {
+    let fresh: boolean;
+    try {
+      fresh = await this.nonceStore.checkAndRemember(action.nonce, Date.now());
+    } catch (err) {
+      // A shared store can be unreachable. Fail closed (nothing runs), but leave a trace in the audit log.
+      appendAudit(this.auditLog, {
+        at: new Date().toISOString(),
+        actionType: action.type,
+        success: false,
+        error: `nonce store unavailable: ${errorMessage(err)}`,
+      });
+      throw err;
+    }
+    if (!fresh) {
       appendAudit(this.auditLog, {
         at: new Date().toISOString(),
         actionType: action.type,
@@ -143,17 +160,24 @@ export class ControlPlane {
       });
       return { success: true, result };
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       // Release the nonce only when the identical retry is safe, so n8n's Retry On Fail can deliver it.
-      const retryable = safeToRetry(action.type, err) && this.nonceStore.forget !== undefined;
+      let retryable = safeToRetry(action.type, err) && this.nonceStore.forget !== undefined;
+      let auditError = message;
       if (retryable) {
-        await this.nonceStore.forget?.(action.nonce);
+        try {
+          await this.nonceStore.forget?.(action.nonce);
+        } catch (forgetErr) {
+          // The nonce stays burned, so a retry would be refused: do not promise one, and keep the CRM result.
+          retryable = false;
+          auditError = `${message} (nonce not released: ${errorMessage(forgetErr)})`;
+        }
       }
       appendAudit(this.auditLog, {
         at: new Date().toISOString(),
         actionType: action.type,
         success: false,
-        error: message,
+        error: auditError,
       });
       return retryable ? { success: false, error: message, retryable: true } : { success: false, error: message };
     }
