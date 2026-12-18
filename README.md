@@ -76,13 +76,48 @@ flowchart LR
 
 The Pipedrive token travels in the `x-api-token` header, never in the URL, so it does not end up in proxy or access logs. Request shapes are pinned in `tests/crmRequestShapes.test.ts`; they are checked against the vendors' API docs, not yet against live accounts.
 
+## Several replicas: a shared nonce store
+
+`InMemoryNonceStore` lives in one process. Behind a load balancer, a captured signed request that reaches a second replica passes its replay check and runs again ([`tests/replicas.test.ts`](tests/replicas.test.ts) shows it). `PostgresNonceStore` keeps nonces in one table that every replica uses.
+
+```sql
+CREATE TABLE IF NOT EXISTS control_plane_nonces (
+  nonce      text   PRIMARY KEY,
+  expires_at bigint NOT NULL
+);
+CREATE INDEX IF NOT EXISTS control_plane_nonces_expires_at_idx ON control_plane_nonces (expires_at);
+```
+
+`store.migrate()` runs the same SQL (also exported as `NONCE_SCHEMA_SQL`).
+
+```ts
+import pg from 'pg';
+import { ControlPlane, PostgresNonceStore, nonceTtlMs } from 'n8n-crm-control-plane';
+
+const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const maxAgeMs = 5 * 60 * 1000;
+const nonceStore = new PostgresNonceStore(pool, nonceTtlMs(maxAgeMs));
+await nonceStore.migrate();
+
+const plane = new ControlPlane({ secret: process.env.CONTROL_PLANE_SECRET!, maxAgeMs, nonceStore, hubspot: { accessToken: process.env.HUBSPOT_TOKEN! } });
+```
+
+- **One atomic statement.** `checkAndRemember` is a single `INSERT … ON CONFLICT (nonce) DO UPDATE … WHERE expires_at <= $now RETURNING nonce`. A new nonce is inserted; a nonce whose window has ended is taken over; a live one returns no row, which means "replayed". There is no SELECT before the INSERT, so two replicas cannot both win. The integration test fires 60 concurrent calls from two connection pools at one nonce and requires exactly one `true`.
+- **`pg` is not a dependency.** The store takes any object with `query(text, params)`, such as a `pg.Pool`, so the package pulls in no driver. `pg` is a dev dependency used by the tests only.
+- **Expired rows are removed.** Every `checkAndRemember` sweeps `expires_at <= now` at most once per `pruneIntervalMs` (default 60 s); `prune(now)` does it on demand. A failed sweep goes to `onPruneError` and never fails the check, because an expired row cannot block a nonce anyway. Only requests with a valid signature reach the store, so the table holds at most the validly signed requests of one window.
+- **Fail closed.** If Postgres is unreachable, `checkAndRemember` rejects and the action is not executed.
+- **Clocks.** Times come from each replica's `Date.now()`, the same clock the timestamp window uses, so replicas need NTP-synchronised clocks. `ttlMs` must cover the whole window; `nonceTtlMs(maxAgeMs)` gives the right value.
+- **Retries.** `forget` is implemented, so n8n's Retry On Fail after a 429 works even when the retry lands on another replica.
+
+Why not Redis: one atomic Postgres statement already gives the guarantee `SET NX PX` would, and Postgres is the database a CRM integration stack tends to have already, so this adds no second datastore. The `NonceStore` interface is two methods if you prefer to write a Redis one.
+
 ## Decisions and tradeoffs
 
 | Choice | Why | Cost |
 |--------|-----|------|
 | JSON canonical signing | Easy to reproduce in n8n Code node | Payload key order must match `JSON.stringify` semantics |
 | Timestamp window | Limits replay window | Callers need reasonable clock sync |
-| Nonce memory for the same window | A captured signed request cannot be replayed inside the window either; a nonce is only burned after the signature verifies | Default store is per-process and capped at 10 000 entries (fails closed when full); multiple replicas need a shared `NonceStore` |
+| Nonce memory for the same window | A captured signed request cannot be replayed inside the window either; a nonce is only burned after the signature verifies | Default store is per-process and capped at 10 000 entries (fails closed when full); multiple replicas use `PostgresNonceStore`, which costs one database round trip per action |
 | Nonce released after a safe-to-retry failure | n8n's Retry On Fail resends the same signed request; a 429, or a 5xx on an update, must not turn that into `replayed nonce` | Creates that got a 5xx or no answer stay refused: the caller checks the CRM and re-signs |
 | Injectable `fetch` | Tests without network | Production still needs rate limits |
 | In-memory audit log | Simple hook, no setup | Persist externally for production |
@@ -95,7 +130,7 @@ The Pipedrive token travels in the `x-api-token` header, never in the URL, so it
 
 ## Tests
 
-`npm run verify` runs them. Vitest covers valid/invalid HMAC, unknown action types, HubSpot field mapping, the request each CRM receives (HubSpot 409 and opt-in upsert, Pipedrive token header and `org_id`, Salesforce `AccountId`), replayed nonces, retries after CRM failures, and audit log success/failure.
+`npm run verify` runs them. The Postgres tests need a database and are skipped without `TEST_DATABASE_URL`; CI runs them against Postgres 16 and fails if they were skipped. Vitest covers valid/invalid HMAC, unknown action types, HubSpot field mapping, the request each CRM receives (HubSpot 409 and opt-in upsert, Pipedrive token header and `org_id`, Salesforce `AccountId`), replayed nonces (also across replicas with a shared Postgres store), retries after CRM failures, and audit log success/failure.
 
 ## Run against a real HubSpot account
 

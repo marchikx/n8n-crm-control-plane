@@ -39,11 +39,18 @@ export {
 } from './adapters/salesforce.js';
 
 export { InMemoryNonceStore, type NonceStore } from './nonceStore.js';
+export {
+  PostgresNonceStore,
+  NONCE_SCHEMA_SQL,
+  type PostgresNonceStoreOptions,
+  type Queryable,
+} from './postgresNonceStore.js';
 export { CrmHttpError, InvalidActionError } from './errors.js';
 
 export {
   ControlPlane,
   handleInboundAction,
+  nonceTtlMs,
   type ControlPlaneConfig,
   type HandleInboundResult,
 } from './controlPlane.js';

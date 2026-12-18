@@ -13,12 +13,20 @@ export interface ControlPlaneConfig {
   salesforce?: SalesforceAdapterConfig;
   auditLog?: AuditLogEntry[];
   maxAgeMs?: number;
-  /** Defaults to an in-memory store; use a shared one (Redis/Postgres) behind multiple replicas. */
+  /** Defaults to an in-memory store; behind multiple replicas pass a shared one, e.g. `PostgresNonceStore`. */
   nonceStore?: NonceStore;
 }
 
 const DEFAULT_MAX_AGE_MS = 5 * 60 * 1000;
 const FUTURE_SKEW_MS = 60 * 1000;
+
+/**
+ * How long a nonce must be remembered: the whole window in which its timestamp is still accepted.
+ * Pass the same `maxAgeMs` you give `ControlPlane` when you build a shared `NonceStore`.
+ */
+export function nonceTtlMs(maxAgeMs: number = DEFAULT_MAX_AGE_MS): number {
+  return maxAgeMs + FUTURE_SKEW_MS;
+}
 
 export type HandleInboundResult =
   | { success: true; result: NormalizedCrmResult }
@@ -79,9 +87,7 @@ export class ControlPlane {
     this.maxAgeMs = config.maxAgeMs;
     this.auditLog = config.auditLog;
     // A nonce must be remembered for the whole window in which its timestamp is still accepted.
-    this.nonceStore =
-      config.nonceStore ??
-      new InMemoryNonceStore((config.maxAgeMs ?? DEFAULT_MAX_AGE_MS) + FUTURE_SKEW_MS);
+    this.nonceStore = config.nonceStore ?? new InMemoryNonceStore(nonceTtlMs(config.maxAgeMs));
     if (config.hubspot) {
       this.hubspot = new HubSpotAdapter(config.hubspot);
     }
@@ -263,7 +269,7 @@ export class ControlPlane {
   }
 }
 
-const sharedNonceStore = new InMemoryNonceStore(DEFAULT_MAX_AGE_MS + FUTURE_SKEW_MS);
+const sharedNonceStore = new InMemoryNonceStore(nonceTtlMs());
 
 /** Stateless helper; nonces are shared across calls unless `config.nonceStore` is provided. */
 export async function handleInboundAction(

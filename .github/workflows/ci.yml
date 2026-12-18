@@ -10,6 +10,21 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: nonce
+          POSTGRES_PASSWORD: nonce
+          POSTGRES_DB: nonce
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U nonce"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://nonce:nonce@localhost:5432/nonce
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -18,5 +33,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run verify
+      - name: Postgres tests ran (not skipped)
+        run: set -o pipefail; npx vitest run tests/postgresNonceStore.integration.test.ts --reporter=verbose | tee pg.log && ! grep -q "skipped" pg.log
       - name: Package entry point resolves
         run: node --input-type=module -e "const m = await import('n8n-crm-control-plane'); if (!Object.keys(m).length) process.exit(1)"
