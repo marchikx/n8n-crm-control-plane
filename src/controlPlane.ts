@@ -110,9 +110,12 @@ export class ControlPlane {
   }
 
   async handleInboundAction(raw: InboundAction): Promise<HandleInboundResult> {
+    // One reading for the timestamp window and for the nonce: two reads could straddle a millisecond.
+    const now = Date.now();
     const validated = validateAction(raw, {
       secret: this.secret,
       maxAgeMs: this.maxAgeMs,
+      now,
     });
 
     if (!validated.ok) {
@@ -129,7 +132,7 @@ export class ControlPlane {
 
     let fresh: boolean;
     try {
-      fresh = await this.nonceStore.checkAndRemember(action.nonce, Date.now());
+      fresh = await this.nonceStore.checkAndRemember(action.nonce, now);
     } catch (err) {
       // A shared store can be unreachable. Fail closed (nothing runs), but leave a trace in the audit log.
       appendAudit(this.auditLog, {

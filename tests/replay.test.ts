@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { signAction } from '../src/hmacAuth.js';
 import { ControlPlane, nonceTtlMs } from '../src/controlPlane.js';
-import { InMemoryNonceStore } from '../src/nonceStore.js';
+import { InMemoryNonceStore, type NonceStore } from '../src/nonceStore.js';
 
 const SECRET = 'control-plane-secret';
 
@@ -77,6 +77,31 @@ describe('replay window edges', () => {
 
     vi.setSystemTime(timestamp + maxAgeMs + 1);
     expect(await plane.handleInboundAction(action)).toEqual({ success: false, error: 'timestamp is too old' });
+  });
+
+  // Two Date.now() reads, one for the timestamp window and one for the nonce, could straddle a
+  // millisecond and let a replay validated on the last accepted instant take the nonce over.
+  it('checks the nonce at the very instant the timestamp window was checked', async () => {
+    const seen: number[] = [];
+    const store: NonceStore = {
+      checkAndRemember: (_nonce, now) => {
+        seen.push(now);
+        return true;
+      },
+    };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ id: 'hs-clock' }), { status: 201 }));
+    const plane = new ControlPlane({ secret: SECRET, nonceStore: store, hubspot: { accessToken: 't', fetch: fetchMock } });
+    const action = signed('one-clock');
+
+    const clock = vi.spyOn(Date, 'now');
+    clock.mockReturnValueOnce(action.timestamp + 1_000).mockReturnValue(action.timestamp + 2_000);
+    try {
+      await plane.handleInboundAction(action);
+    } finally {
+      clock.mockRestore();
+    }
+
+    expect(seen).toEqual([action.timestamp + 1_000]);
   });
 
   it('keeps a nonce one millisecond longer than the whole acceptance window', () => {

@@ -33,6 +33,8 @@ export type ValidateActionOptions = {
   maxAgeMs?: number;
   /** Skew allowance for clocks ahead of server (default: 60 seconds). */
   maxFutureSkewMs?: number;
+  /** The instant to judge the timestamp against, in epoch ms (default: `Date.now()`). Lets a caller reuse one reading. */
+  now?: number;
 };
 
 export type ValidateActionResult =
@@ -82,7 +84,7 @@ export function validateAction(
 
   const maxAgeMs = options.maxAgeMs ?? DEFAULT_MAX_AGE_MS;
   const maxFutureSkewMs = options.maxFutureSkewMs ?? DEFAULT_MAX_FUTURE_SKEW_MS;
-  const now = Date.now();
+  const now = options.now ?? Date.now();
 
   if (timestamp < now - maxAgeMs) {
     return { ok: false, error: 'timestamp is too old' };
