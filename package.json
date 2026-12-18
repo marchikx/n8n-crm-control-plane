@@ -2,29 +2,57 @@
   "name": "n8n-crm-control-plane",
   "version": "1.0.0",
   "description": "HMAC-signed n8n control plane with CRM adapters",
+  "keywords": [
+    "n8n",
+    "crm",
+    "hubspot",
+    "pipedrive",
+    "salesforce",
+    "hmac",
+    "webhook",
+    "replay-protection",
+    "nonce"
+  ],
+  "homepage": "https://github.com/marchikx/n8n-crm-control-plane#readme",
+  "bugs": {
+    "url": "https://github.com/marchikx/n8n-crm-control-plane/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/marchikx/n8n-crm-control-plane.git"
+  },
+  "license": "MIT",
+  "author": "Andrii Marchuk (https://github.com/marchikx)",
   "type": "module",
   "main": "./dist/src/index.js",
   "types": "./dist/src/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/src/index.d.ts",
-      "import": "./dist/src/index.js"
+      "import": "./dist/src/index.js",
+      "default": "./dist/src/index.js"
     }
   },
   "files": [
-    "src",
-    "dist",
+    "dist/src",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsc",
+    "clean": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\"",
+    "build": "npm run clean && tsc -p tsconfig.build.json",
     "prepare": "npm run build",
+    "prepublishOnly": "npm run verify && npm run build && node scripts/check-pack.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "verify": "npm run typecheck && npm run test"
   },
-  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",

@@ -35,5 +35,7 @@ jobs:
       - run: npm run verify
       - name: Postgres tests ran (not skipped)
         run: set -o pipefail; npx vitest run tests/postgresNonceStore.integration.test.ts --reporter=verbose | tee pg.log && ! grep -q "skipped" pg.log
+      - name: Tarball holds only dist, README and LICENSE
+        run: node scripts/check-pack.mjs
       - name: Package entry point resolves
         run: node --input-type=module -e "const m = await import('n8n-crm-control-plane'); if (!Object.keys(m).length) process.exit(1)"
