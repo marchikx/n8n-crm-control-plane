@@ -35,6 +35,21 @@ describe.skipIf(!url)('PostgresNonceStore (real Postgres)', () => {
 
   const count = async () => (await poolA.query('SELECT count(*)::int AS n FROM control_plane_nonces')).rows[0].n as number;
 
+  it('lets several replicas migrate at the same moment on a fresh database', async () => {
+    // CREATE TABLE IF NOT EXISTS alone races on pg_type when replicas boot together.
+    try {
+      for (let round = 0; round < 15; round += 1) {
+        await poolA.query('DROP TABLE IF EXISTS control_plane_nonces');
+        const results = await Promise.allSettled(
+          Array.from({ length: 12 }, (_, i) => (i % 2 === 0 ? storeA : storeB).migrate()),
+        );
+        expect(results.filter((r) => r.status === 'rejected')).toEqual([]);
+      }
+    } finally {
+      await storeA.migrate();
+    }
+  });
+
   it('lets exactly one of many concurrent callers, on two replicas, take the same nonce', async () => {
     const now = 1_000_000;
     const results = await Promise.all(

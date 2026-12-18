@@ -19,6 +19,13 @@ CREATE INDEX IF NOT EXISTS ${NONCE_TABLE}_expires_at_idx ON ${NONCE_TABLE} (expi
 `;
 
 /**
+ * Taken at the start of `migrate()`. `CREATE TABLE IF NOT EXISTS` alone fails with a duplicate key on
+ * pg_type when several replicas run it at the same moment. The statements below go out as one
+ * simple-protocol query, so the transaction-scoped lock is held until the DDL has finished.
+ */
+const MIGRATE_LOCK_SQL = `SELECT pg_advisory_xact_lock(hashtext('${NONCE_TABLE}'));`;
+
+/**
  * One statement decides. A new nonce is inserted. A nonce that already exists is taken over only
  * if its window has ended (`expires_at <= now`); a live one matches no row, so RETURNING is empty.
  * Concurrent callers on the same nonce queue on the row lock and re-check the WHERE against the
@@ -70,9 +77,9 @@ export class PostgresNonceStore implements NonceStore {
     this.onPruneError = options.onPruneError;
   }
 
-  /** Creates the table and index if they are missing. Safe to run on every start. */
+  /** Creates the table and index if they are missing. Safe to run on every start, also on several replicas at once. */
   async migrate(): Promise<void> {
-    await this.db.query(NONCE_SCHEMA_SQL);
+    await this.db.query(`${MIGRATE_LOCK_SQL}${NONCE_SCHEMA_SQL}`);
   }
 
   async checkAndRemember(nonce: string, now: number): Promise<boolean> {

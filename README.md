@@ -88,7 +88,7 @@ CREATE TABLE IF NOT EXISTS control_plane_nonces (
 CREATE INDEX IF NOT EXISTS control_plane_nonces_expires_at_idx ON control_plane_nonces (expires_at);
 ```
 
-`store.migrate()` runs the same SQL (also exported as `NONCE_SCHEMA_SQL`).
+`store.migrate()` runs the same SQL (also exported as `NONCE_SCHEMA_SQL`) under an advisory lock, so replicas that boot together can all call it.
 
 ```ts
 import pg from 'pg';
@@ -117,7 +117,7 @@ Why not Redis: one atomic Postgres statement already gives the guarantee `SET NX
 |--------|-----|------|
 | JSON canonical signing | Easy to reproduce in n8n Code node | Payload key order must match `JSON.stringify` semantics |
 | Timestamp window | Limits replay window | Callers need reasonable clock sync |
-| Nonce memory for the same window | A captured signed request cannot be replayed inside the window either; a nonce is only burned after the signature verifies | Default store is per-process and capped at 10 000 entries (fails closed when full); multiple replicas use `PostgresNonceStore`, which costs one database round trip per action |
+| Nonce memory for the same window | A captured signed request cannot be replayed inside the window either; a nonce is only burned after the signature verifies | Default store is per-process and capped at 10 000 entries (fails closed when full); multiple replicas use `PostgresNonceStore`, which costs one database round trip per action, plus a cleanup statement about once a minute |
 | Nonce released after a safe-to-retry failure | n8n's Retry On Fail resends the same signed request; a 429, or a 5xx on an update, must not turn that into `replayed nonce` | Creates that got a 5xx or no answer stay refused: the caller checks the CRM and re-signs |
 | Injectable `fetch` | Tests without network | Production still needs rate limits |
 | In-memory audit log | Simple hook, no setup | Persist externally for production |
